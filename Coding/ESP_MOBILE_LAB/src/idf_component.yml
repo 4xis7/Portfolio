@@ -1,0 +1,4 @@
+dependencies:
+  espressif/w5500: "^1.0.0"
+  espressif/mqtt: "*"
+  espressif/cjson: "^1.7.18"

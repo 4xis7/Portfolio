@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MQTT Configuration</title>
+<style>
+  :root {
+    --navy: #16233f;
+    --navy-light: #23345a;
+    --border: #d6dae2;
+    --bg: #f3f4f6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: #1f2430;
+    padding: 32px 16px;
+  }
+  .card {
+    max-width: 640px;
+    margin: 0 auto;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 36px 40px 44px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  h1 {
+    text-align: center;
+    font-size: 26px;
+    color: var(--navy);
+    margin: 0 0 28px;
+  }
+  label.field-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    margin: 18px 0 6px;
+    color: #2a2f3a;
+  }
+  input[type="text"],
+  input[type="number"],
+  input[type="password"],
+  textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    color: #1f2430;
+    outline: none;
+    transition: border-color .15s;
+  }
+  textarea {
+    font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+    font-size: 13px;
+    min-height: 110px;
+    resize: vertical;
+  }
+  input:focus, textarea:focus {
+    border-color: var(--navy-light);
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 22px 0 26px;
+    font-size: 14px;
+  }
+  .checkbox-row input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--navy);
+  }
+  #staticIpFields {
+    display: none;
+    padding: 14px 16px;
+    margin: -6px 0 20px;
+    background: #f7f8fa;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  #staticIpFields .field-label { margin-top: 10px; }
+  #staticIpFields .field-label:first-child { margin-top: 0; }
+  button.submit {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 8px;
+    background: var(--navy);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  button.submit:hover { background: var(--navy-light); }
+  button.submit:disabled { opacity: .6; cursor: default; }
+  #statusMsg {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 14px;
+    min-height: 20px;
+  }
+  #statusMsg.ok  { color: #1a7f37; }
+  #statusMsg.err { color: #c0392b; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>MQTT Configuration</h1>
+
+  <form id="cfgForm">
+    <label class="field-label" for="broker">Broker</label>
+    <input type="text" id="broker" placeholder="e.g. broker.hivemq.com">
+
+    <label class="field-label" for="port">Port</label>
+    <input type="number" id="port" placeholder="e.g. 1883">
+
+    <label class="field-label" for="username">Username</label>
+    <input type="text" id="username">
+
+    <label class="field-label" for="password">Password</label>
+    <input type="password" id="password" placeholder="Leave blank to keep current password">
+
+    <label class="field-label" for="cert">MQTT Certificate (Base64 only)</label>
+    <textarea id="cert" placeholder="Paste certificate body only (no BEGIN/END lines)..."></textarea>
+
+    <label class="field-label" for="clientId">Client ID</label>
+    <input type="text" id="clientId">
+
+    <label class="field-label" for="topicOut">Topic Out</label>
+    <input type="text" id="topicOut" placeholder="e.g. esp32/data">
+
+    <div class="checkbox-row">
+      <input type="checkbox" id="useStaticIp">
+      <label for="useStaticIp">Use Static IP</label>
+    </div>
+
+    <div id="staticIpFields">
+      <label class="field-label" for="staticIp">IP Address</label>
+      <input type="text" id="staticIp" placeholder="e.g. 192.168.1.50">
+
+      <label class="field-label" for="gateway">Gateway</label>
+      <input type="text" id="gateway" placeholder="e.g. 192.168.1.1">
+
+      <label class="field-label" for="netmask">Subnet Mask</label>
+      <input type="text" id="netmask" placeholder="e.g. 255.255.255.0">
+    </div>
+
+    <button type="submit" class="submit" id="submitBtn">Submit</button>
+    <div id="statusMsg"></div>
+  </form>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function toggleStaticIp() {
+  $('staticIpFields').style.display = $('useStaticIp').checked ? 'block' : 'none';
+}
+$('useStaticIp').addEventListener('change', toggleStaticIp);
+
+async function loadConfig() {
+  try {
+    const res = await fetch('/api/config');
+    if (!res.ok) return;
+    const cfg = await res.json();
+
+    $('broker').value    = cfg.broker || '';
+    $('port').value      = cfg.port || '';
+    $('username').value  = cfg.username || '';
+    /* password is never sent back by the device, field stays blank */
+    $('cert').value      = cfg.cert_base64 || '';
+    $('clientId').value  = cfg.client_id || '';
+    $('topicOut').value  = cfg.topic_out || '';
+
+    $('useStaticIp').checked = !!cfg.use_static_ip;
+    $('staticIp').value = cfg.static_ip || '';
+    $('gateway').value  = cfg.gateway || '';
+    $('netmask').value  = cfg.netmask || '';
+
+    toggleStaticIp();
+  } catch (e) {
+    console.error('Failed to load config', e);
+  }
+}
+
+$('cfgForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const payload = {
+    broker:        $('broker').value.trim(),
+    port:          parseInt($('port').value, 10) || 0,
+    username:      $('username').value.trim(),
+    password:      $('password').value,
+    cert_base64:   $('cert').value.trim(),
+    client_id:     $('clientId').value.trim(),
+    topic_out:     $('topicOut').value.trim(),
+    use_static_ip: $('useStaticIp').checked,
+    static_ip:     $('staticIp').value.trim(),
+    gateway:       $('gateway').value.trim(),
+    netmask:       $('netmask').value.trim(),
+  };
+
+  const btn = $('submitBtn');
+  const status = $('statusMsg');
+  btn.disabled = true;
+  status.className = '';
+  status.textContent = 'Saving...';
+
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      status.className = 'ok';
+      status.textContent = data.message || 'Saved. Device is rebooting...';
+    } else {
+      status.className = 'err';
+      status.textContent = data.message || 'Failed to save config.';
+      btn.disabled = false;
+    }
+  } catch (err) {
+    status.className = 'err';
+    status.textContent = 'Network error while saving.';
+    btn.disabled = false;
+  }
+});
+
+loadConfig();
+</script>
+
+</body>
+</html>
